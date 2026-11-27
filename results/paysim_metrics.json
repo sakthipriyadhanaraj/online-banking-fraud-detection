@@ -1,0 +1,136 @@
+{
+  "dataset_distribution": {
+    "0": 6354407,
+    "1": 8213
+  },
+  "training_distribution_before_sampling": {
+    "0": 4448085,
+    "1": 5749
+  },
+  "training_distribution_after_sampling": {
+    "0": 57490,
+    "1": 5749
+  },
+  "validation_distribution": {
+    "0": 953161,
+    "1": 1232
+  },
+  "test_distribution": {
+    "0": 953161,
+    "1": 1232
+  },
+  "selection_metric": "average_precision",
+  "validation_metrics": {
+    "Logistic Regression": {
+      "accuracy": 0.7835179009066495,
+      "fraud_precision": 0.00514666551011262,
+      "fraud_recall": 0.8668831168831169,
+      "fraud_f1": 0.01023258042108793,
+      "average_precision": 0.020516605950964117,
+      "roc_auc": 0.9162928376240712,
+      "confusion_matrix": [
+        [
+          746716,
+          206445
+        ],
+        [
+          164,
+          1068
+        ]
+      ]
+    },
+    "Decision Tree": {
+      "accuracy": 0.9021388463662244,
+      "fraud_precision": 0.011273490858185213,
+      "fraud_recall": 0.8628246753246753,
+      "fraud_f1": 0.022256186926845608,
+      "average_precision": 0.12188500273251572,
+      "roc_auc": 0.939460301517315,
+      "confusion_matrix": [
+        [
+          859932,
+          93229
+        ],
+        [
+          169,
+          1063
+        ]
+      ]
+    },
+    "Random Forest": {
+      "accuracy": 0.9126701474130677,
+      "fraud_precision": 0.012676407401692562,
+      "fraud_recall": 0.8668831168831169,
+      "fraud_f1": 0.024987424400173135,
+      "average_precision": 0.2808040274151331,
+      "roc_auc": 0.9631650238065692,
+      "confusion_matrix": [
+        [
+          869978,
+          83183
+        ],
+        [
+          164,
+          1068
+        ]
+      ]
+    }
+  },
+  "selected_model": "Random Forest",
+  "threshold_selection": "validation fraud-class F1",
+  "decision_threshold": 0.9901541606428909,
+  "selected_validation_metrics": {
+    "accuracy": 0.998566628212906,
+    "fraud_precision": 0.415,
+    "fraud_recall": 0.2694805194805195,
+    "fraud_f1": 0.32677165354330706,
+    "average_precision": 0.2808040274151331,
+    "roc_auc": 0.9631650238065694,
+    "confusion_matrix": [
+      [
+        952693,
+        468
+      ],
+      [
+        900,
+        332
+      ]
+    ]
+  },
+  "default_threshold_test_metrics": {
+    "accuracy": 0.9134717040045348,
+    "fraud_precision": 0.012687497004840178,
+    "fraud_recall": 0.859577922077922,
+    "fraud_f1": 0.02500590318772137,
+    "average_precision": 0.2644405245900339,
+    "roc_auc": 0.9592068177638651,
+    "confusion_matrix": [
+      [
+        870752,
+        82409
+      ],
+      [
+        173,
+        1059
+      ]
+    ]
+  },
+  "test_metrics": {
+    "accuracy": 0.9985477680578126,
+    "fraud_precision": 0.4056372549019608,
+    "fraud_recall": 0.26866883116883117,
+    "fraud_f1": 0.3232421875,
+    "average_precision": 0.2644405245900339,
+    "roc_auc": 0.9592068177638651,
+    "confusion_matrix": [
+      [
+        952676,
+        485
+      ],
+      [
+        901,
+        331
+      ]
+    ]
+  }
+}

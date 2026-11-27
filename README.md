@@ -75,6 +75,25 @@ Fraud examples are rare in the original dataset. The pipeline:
 
 The first successful run trained on 6,362,620 simulated records (8,213 labeled fraud, about 0.129%). Default-cutoff Random Forest had poor fraud precision despite high recall. The revised trainer selects the cutoff on validation data and compares it on the held-out test set. The test split is reused for that comparison, so it is not a fresh independent benchmark. Synthetic test fixtures only verify that the code works together.
 
+## Verified training results
+
+GitHub Actions successfully downloaded and trained on PaySim on 27 November 2026. The dataset contains 6,362,620 simulated transactions, including 8,213 labeled fraud cases (0.129%). The selected model was Random Forest.
+
+| Held-out metric | Default cutoff | Validation-selected cutoff |
+| --- | ---: | ---: |
+| Accuracy | 91.35% | 99.85% |
+| Fraud precision | 1.27% | 40.56% |
+| Fraud recall | 85.96% | 26.87% |
+| Fraud F1 | 0.025 | 0.323 |
+| Average precision | 0.264 | 0.264 |
+| ROC-AUC | 0.959 | 0.959 |
+
+The cutoff was selected to improve fraud-class F1 using validation labels. The trade-off is fewer false alerts with lower fraud recall. Accuracy alone is misleading on this imbalanced dataset. These numbers describe this particular simulated dataset and split.
+
+- [Full evaluation report](results/paysim_metrics.json)
+- [Successful workflow and trained model artifact](https://github.com/sakthipriyadhanaraj/online-banking-fraud-detection/actions/runs/45974982037)
+- [Download model ZIP](https://github.com/sakthipriyadhanaraj/online-banking-fraud-detection/actions/runs/45974982037/artifacts/15186726991) (sign in to GitHub if required; artifacts expire February 25, 2027). Extract the two files into `models/`, then run `app.py`. If the artifact expires, run the training command again.
+
 ## GitHub Actions
 
 The workflow runs API and training-wiring tests, then trains on Kaggle PaySim when the training files change on `main` or when manually started. Download the `paysim-model` artifact from the successful run and extract its files into the local `models/` directory to run Flask without retraining.
