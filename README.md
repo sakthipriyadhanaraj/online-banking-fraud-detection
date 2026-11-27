@@ -103,4 +103,4 @@ To open the optional notebook, install JupyterLab in the virtual environment (`.
 - `templates/index.html` and `static/css/styles.css` – browser interface.
 - `tests/` – automated checks.
 
-This is a local educational prototype. The previous hardcoded login and SMTP credentials were removed, along with the mail alert workflow, to avoid storing passwords or emailing real transaction details. Predictions should be reviewed by a human before any financial decision.
+This is a local educational prototype.  Predictions should be reviewed by a human before any financial decision.
