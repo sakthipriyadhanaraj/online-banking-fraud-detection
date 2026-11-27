@@ -1,54 +1,104 @@
-# 🔍 Online Banking Fraud Detection System
+# Online Banking Fraud Detection
 
-A machine learning pipeline that detects fraudulent banking transactions
-in real time. Built with Python, Scikit-learn, and Flask REST API.
+A Python and Flask educational project that classifies simulated banking transactions using supervised machine learning. Includes a browser form, a JSON REST API, a reproducible training pipeline and smoke tests.
 
-## ⚡ Why I Built It This Way
-I compared 3 classification models on an imbalanced fraud dataset.
-Random Forest won (95% accuracy, 83% F1) because ensemble voting
-handles class imbalance better than a single Decision Tree.
-Logistic Regression scored 91% — good, but missed edge-case fraud
-patterns that tree-based models capture through feature interaction.
+## Architecture
 
-## 🏗️ Architecture
-
-  Transaction Input (JSON)
-         ↓
-  Flask REST API  (/predict endpoint)
-         ↓
-  Preprocessing Pipeline (StandardScaler + feature encoding)
-         ↓
-  Random Forest Model (fraud_detection_model.pkl)
-         ↓
-  Response: { 'prediction': 'Fraud' | 'Legitimate', 'confidence': 0.94 }
-
-## 📊 Model Comparison
-| Model               | Accuracy | F1-Score | Why Not Chosen         |
-|---------------------|----------|----------|------------------------|
-| Logistic Regression | 91%      | 76%      | Misses complex patterns|
-| Decision Tree       | 89%      | 79%      | Overfits to train data |
-| **Random Forest**   | **95%**  | **83%**  | ✅ Best generalization  |
-
-## 🛠️ Tech Stack
-- Python, Flask, Scikit-learn, Pandas, NumPy
-- Jupyter Notebook for EDA and model training
-- REST API for real-time predictions
-
-## 🚀 Run Locally
-```bash
-git clone https://github.com/sakthipriyadhanaraj/online-banking-fraud-detection
-cd online-banking-fraud-detection
-pip install flask scikit-learn pandas numpy
-python app.py
+```mermaid
+flowchart TD
+    A["Labeled CSV"] --> B["Stratified split"]
+    B --> C["Training-only sampling"]
+    C --> D["Preprocessing and model fitting"]
+    D --> E["Validation and model selection"]
+    E --> F["Held-out test evaluation"]
+    E --> G["Saved scikit-learn pipeline"]
+    H["Browser or Postman JSON"] --> I["Flask REST API"]
+    G --> I
+    I --> J["Classification response"]
 ```
 
-## 📬 Sample API Request
+## Run locally
+
+Install Python 3.10+ (3.12 recommended). From the repository folder in Windows PowerShell:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+The project downloads [Synthetic Financial Datasets For Fraud Detection (PaySim)](https://www.kaggle.com/datasets/ealaxi/paysim1) from Kaggle using KaggleHub. It contains simulated mobile-money transactions rather than private banking records. Required columns are `type`, `amount`, `step` and binary label `isFraud`.
+
+The dataset author specifically cautions against the use of transaction balance columns because fraud cancellation can leak the outcome. This implementation excludes all balance fields, identifiers and the pre-existing fraud flag.
+
+```powershell
+.\.venv\Scripts\python.exe train.py --kaggle
+.\.venv\Scripts\python.exe app.py
+```
+
+If you already downloaded the dataset, use `python train.py path/to/dataset.csv` instead. The trainer writes `models/fraud_pipeline.joblib` and `models/fraud_pipeline.metrics.json`. Run Flask after training, and open http://127.0.0.1:5000. The browser form sends requests to the API. The server binds to the local machine by default.
+
+The earlier pickled model remains in repository history. The revised app uses only a pipeline trained with the new training code. Do not load untrusted serialized models.
+
+## REST API
+
+| Method | Endpoint | Response |
+| --- | --- | --- |
+| GET | /api/health | 200 if a model is available, 503 otherwise |
+| POST | /api/predict | 200 with a classification |
+| POST | /predict | Alias for the JSON endpoint |
+
+In Postman, select POST, enter `http://127.0.0.1:5000/api/predict`, and set Body > raw > JSON:
+
 ```json
-POST /predict
 {
-  "amount": 15000,
-  "transaction_type": "TRANSFER",
-  "oldbalanceOrg": 15000,
-  "newbalanceOrig": 0
+  "transaction_type": "PAYMENT",
+  "amount": 50,
+  "step": 12
 }
 ```
+
+A successful prediction returns a JSON object with `prediction` (either `potential_fraud` or `legitimate`) and `model_prediction` (1 or 0). Actual classification depends on the trained model.
+
+Invalid fields or malformed JSON return 400, a non-JSON request returns 415, an oversized request returns 413 and missing model returns 503.
+
+## Handling imbalanced data
+
+Fraud examples are rare in the original dataset. The pipeline:
+
+1. Uses stratified splits with 70% training, 15% validation and 15% test.
+2. Retains minority-class examples and randomly downsamples the majority class only within the training split, with a reproducible seed. Validation and test keep their original class distribution.
+3. Applies one-hot encoding to transaction type and scaling to the numeric features inside each fitted pipeline.
+4. Compares class-weighted Logistic Regression, Decision Tree and Random Forest.
+5. Selects the model using validation average precision and evaluates the selected model on the held-out test split.
+6. Reports accuracy, fraud-class precision, recall, F1, average precision (PR summary), ROC-AUC, class distributions and confusion matrix.
+
+Run the Kaggle training command to generate actual metrics. Until that run succeeds, no performance figure is asserted. Synthetic test fixtures only verify that the code works together.
+
+## GitHub Actions
+
+The workflow runs API and training-wiring tests, then trains on Kaggle PaySim when the training files change on `main` or when manually started. Download the `paysim-model` artifact from the successful run and extract its files into the local `models/` directory to run Flask without retraining.
+
+## Dataset attribution
+
+PaySim is published on Kaggle by Edgar Lopez-Rojas under CC BY-SA 4.0. Please cite E. A. Lopez-Rojas, A. Elmir and S. Axelsson, *PaySim: A financial mobile money simulator for fraud detection*, EMSS 2016. The raw dataset is downloaded separately and is not redistributed in this repository.
+
+## Tests
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+The tests exercise the JSON contract, input validation, health endpoint, training-only sampling and serialization using a small synthetic dataset.
+
+To open the optional notebook, install JupyterLab in the virtual environment (`.\.venv\Scripts\python.exe -m pip install jupyterlab`) and launch it using `python -m jupyterlab` after activating that environment.
+
+## Files
+
+- `app.py` – Flask API and web page.
+- `train.py` – model training, selection and holdout evaluation.
+- `download_dataset.py` – downloads the public Kaggle dataset.
+- `Ml.ipynb` – notebook for exploring and training on PaySim.
+- `templates/index.html` and `static/css/styles.css` – browser interface.
+- `tests/` – automated checks.
+
+This is a local educational prototype. The previous hardcoded login and SMTP credentials were removed, along with the mail alert workflow, to avoid storing passwords or emailing real transaction details. Predictions should be reviewed by a human before any financial decision.

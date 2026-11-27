@@ -1,61 +1,66 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fraudulent Transaction Detection</title>
-    <link rel="stylesheet" href="static/css/styles.css">
-    <script>
-        function updateNewBalance() {
-            var transactionType = document.getElementById("transaction_type").value;
-            var amount = parseFloat(document.getElementById("amount").value) || 0;
-            var oldBalance = parseFloat(document.getElementById("old_balance").value) || 0;
-            var newBalanceField = document.getElementById("new_balance");
-
-            if (transactionType === "CASH_OUT" || transactionType === "DEBIT" || transactionType === "PAYMENT" || transactionType === "TRANSFER") {
-                newBalanceField.value = oldBalance - amount;
-            } else if (transactionType === "CASH_IN") {
-                newBalanceField.value = oldBalance + amount;
-            } else {
-                newBalanceField.value = oldBalance;
-            }
-        }
-    </script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transaction Fraud Detection</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
 </head>
 <body>
-    <div class="container">
-        <p><b>Enter transaction details to check for fraud</b></p>
-        <form action="/predict" method="post">
-            <div class="input-group">
-                <label for="a">Transaction Type:</label>
-                <select id="transaction_type" name="a" required onchange="updateNewBalance()">
-                    <option value="" disabled selected>Select Transaction Type</option>
-                    <option value="CASH_IN">CASH_IN</option>
-                    <option value="CASH_OUT">CASH_OUT</option>
-                    <option value="DEBIT">DEBIT</option>
-                    <option value="PAYMENT">PAYMENT</option>
-                    <option value="TRANSFER">TRANSFER</option>
-                </select>
-            </div>
-
-            <div class="input-group">
-                <label for="b">Amount:</label>
-                <input type="number" id="amount" name="b" placeholder="Enter Amount" required oninput="updateNewBalance()">
-            </div>
-
-            <div class="input-group">
-                <label for="c">Old Balance:</label>
-                <input type="number" id="old_balance" name="c" placeholder="Enter Old Balance" required oninput="updateNewBalance()">
-            </div>
-
-            <div class="input-group">
-                <label for="d">New Balance:</label>
-                <input type="number" id="new_balance" name="d" placeholder="Calculated Automatically" readonly>
-            </div>
-
-            <button type="submit">Predict</button><br><br>
-        </form>
-        <button onclick="location.href='/main'">Back</button>
-    </div>
+  <main>
+    <section class="intro">
+      <p class="eyebrow">Machine learning demo</p>
+      <h1>Transaction fraud detection</h1>
+      <p>Submit a transaction for classification using a trained model.</p>
+      <p id="health" role="status">Checking model availability…</p>
+    </section>
+    <form id="transaction-form">
+      <label>Transaction type
+        <select id="type" required>
+          <option value="">Choose a type</option>
+          <option>CASH_IN</option><option>CASH_OUT</option><option>DEBIT</option>
+          <option>PAYMENT</option><option>TRANSFER</option>
+        </select>
+      </label>
+      <label>Amount<input id="amount" type="number" required min="0" step="any"></label>
+      <label>Simulation hour (1–744)<input id="step" type="number" required min="1" max="744" step="1"></label>
+      <button id="submit" type="submit">Check transaction</button>
+      <p id="result" role="status" aria-live="polite"></p>
+    </form>
+    <footer>Educational prototype. Use simulated data only. Predictions require independent review.</footer>
+  </main>
+  <script>
+    const health = document.getElementById('health');
+    const form = document.getElementById('transaction-form');
+    const result = document.getElementById('result');
+    const submit = document.getElementById('submit');
+    fetch('/api/health').then(async response => {
+      health.textContent = response.ok ? 'Model ready' : 'Model unavailable. Train it before testing.';
+    }).catch(() => { health.textContent = 'Server unavailable.'; });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      result.textContent = 'Checking…';
+      try {
+        const response = await fetch('/api/predict', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            transaction_type: document.getElementById('type').value,
+            amount: document.getElementById('amount').valueAsNumber,
+            step: document.getElementById('step').valueAsNumber
+          })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Request failed.');
+        result.textContent = data.prediction === 'potential_fraud'
+          ? 'Potential fraud — review required.' : 'Classified as legitimate.';
+      } catch (error) {
+        result.textContent = error.message;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  </script>
 </body>
 </html>

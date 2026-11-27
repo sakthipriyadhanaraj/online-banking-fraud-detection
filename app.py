@@ -1,144 +1,87 @@
-from flask import Flask, render_template, request, redirect, url_for, session
-from werkzeug.security import generate_password_hash, check_password_hash
-from flask_mail import Mail, Message
-import pickle
+"""Local fraud-classification demo with a JSON API and browser interface."""
+import math
 import os
-import numpy as np
+from pathlib import Path
 
-# Initialize Flask app
-app = Flask(__name__)
-app.secret_key = "Sakthi@123" 
+import joblib
+import pandas as pd
+from flask import Flask, jsonify, render_template, request
 
-# Flask-Mail Configuration
-app.config['MAIL_SERVER'] = 'smtp.gmail.com'
-app.config['MAIL_PORT'] = 587
-app.config['MAIL_USERNAME'] = 'sakthidhanaraj123@gmail.com'  
-app.config['MAIL_PASSWORD'] = 'qrvekdcioypotnlk' 
-app.config['MAIL_USE_TLS'] = True
-app.config['MAIL_USE_SSL'] = False
-
-mail = Mail(app)
-
-# Load the trained model with error handling
-model = pickle.load(open('dib.pkl', 'rb'))
+MODEL_PATH = Path(__file__).resolve().parent / "models" / "fraud_pipeline.joblib"
+TRANSACTION_TYPES = {"CASH_IN", "CASH_OUT", "DEBIT", "PAYMENT", "TRANSFER"}
+FEATURES = ["type", "amount", "step"]
 
 
-# Transaction type mapping
-transaction_map = {
-    "CASH_IN": 3,
-    "CASH_OUT": 1,
-    "DEBIT": 5,
-    "PAYMENT": 2,
-    "TRANSFER": 4
-}
+def validate_transaction(payload):
+    if not isinstance(payload, dict):
+        raise ValueError("Send a JSON object.")
+    transaction_type = payload.get("transaction_type")
+    if not isinstance(transaction_type, str) or transaction_type not in TRANSACTION_TYPES:
+        raise ValueError("Select a supported transaction type.")
 
-# Admin login credentials
-ADMIN_USERNAME = "USER"
-ADMIN_PASSWORD_HASH = generate_password_hash("Sakthi@123")
+    values = {"type": transaction_type}
+    for field in FEATURES[1:]:
+        value = payload.get(field)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{field} must be a number.")
+        try:
+            number = float(value)
+        except (ValueError, OverflowError):
+            raise ValueError(f"{field} must be a finite non-negative number.") from None
+        if not math.isfinite(number) or number < 0:
+            raise ValueError(f"{field} must be a finite non-negative number.")
+        values[field] = number
 
-@app.route('/')
-def main():
-    return render_template('main1.html')
+    if not values["step"].is_integer() or not 1 <= values["step"] <= 744:
+        raise ValueError("step must be an integer from 1 to 744.")
+    return pd.DataFrame([values], columns=FEATURES)
 
-@app.route('/login', methods=['GET', 'POST'])
-def login():
-    if request.method == 'POST':
-        username = request.form['username']
-        password = request.form['password']
 
-        if username == ADMIN_USERNAME and check_password_hash(ADMIN_PASSWORD_HASH, password):
-            session['admin_logged_in'] = True
-            return render_template('main2.html')
-        else:
-            return render_template('main1.html', error="Invalid credentials")
-
-    return render_template('main1.html')
-
-@app.route('/main')
-def main1():
-    return render_template('main2.html')
-
-@app.route('/mm')
-def mm():
-    return render_template('index.html')
-
-# Function to send fraud alert email
-def send_fraud_alert(email, transaction_type, amount, old_balance, new_balance):
-    msg = Message(
-        subject="Fraud Alert: Suspicious Transaction Detected",
-        sender="sakthidhanaraj123@gmail.com",
-        recipients=[email]
-    )
-    msg.body = f"""
-We have detected a potentially fraudulent transaction in our system. Please review the details below and take the necessary actions immediately.
-
-**Transaction Details:**
-- **Transaction Type:** {transaction_type}
-- **Amount:** {amount}
-- **Old Balance:** {old_balance}
-- **New Balance:** {new_balance}
-
-**Risk Status:** This transaction has been flagged as **potentially fraudulent** by our system.
-
-**Recommended Action:**
-- Please log in to the admin portal and review the transaction history.
-- If this transaction is unauthorized, take immediate action to block the account.
-- Contact the user for verification if necessary.
-
-If you believe this alert was triggered by mistake, please report it to the security team.
-
-For any further assistance, feel free to reach out.
-
-Best regards,  
-User 
-Fraud Detection System  
-"""
-
-    try:
-        mail.send(msg)
-        print(f"Fraud alert email sent to {email}")
-    except Exception as e:
-        print(f"Error sending fraud alert email: {str(e)}")
-
-@app.route('/predict', methods=['POST'])
-def predict():
+def create_app(model=None):
+    app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
     if model is None:
-        return "Model not loaded! Cannot make predictions."
+        model_path = Path(os.environ.get("FRAUD_MODEL_PATH", str(MODEL_PATH)))
+        if model_path.is_file():
+            # Load only a trusted model generated locally by train.py.
+            model = joblib.load(model_path)
 
-    transaction_type = request.form['a']
-    amount = float(request.form['b'])
-    old_balance = float(request.form['c'])
-    new_balance = float(request.form['d'])
+    @app.get("/")
+    @app.get("/main")
+    @app.get("/mm")
+    def index():
+        return render_template("index.html")
 
-    transaction_type_num = transaction_map.get(transaction_type, -1)
+    @app.get("/api/health")
+    def health():
+        return jsonify(status="ready" if model is not None else "model_unavailable"), 200 if model is not None else 503
 
-    if transaction_type_num == -1:
-        return "Invalid transaction type selected."
+    @app.post("/api/predict")
+    @app.post("/predict")
+    def predict():
+        if not request.is_json:
+            return jsonify(error="Content-Type must be application/json."), 415
 
-    arr = np.array([[transaction_type_num, amount, old_balance, new_balance]])
-    pred = model.predict(arr)
+        try:
+            transaction = validate_transaction(request.get_json(silent=True))
+        except ValueError as error:
+            return jsonify(error=str(error)), 400
 
-    if pred[0] == 1:
-        result = "This is a fraudulent transaction!"
+        if model is None:
+            return jsonify(error="Train a model with train.py before requesting predictions."), 503
 
-        send_fraud_alert("sakthidhanaraj123@gmail.com", transaction_type, amount,old_balance, new_balance)
-    else:
-        result = "This is a non-fraudulent transaction."
+        prediction = int(model.predict(transaction)[0])
+        return jsonify(
+            prediction="potential_fraud" if prediction == 1 else "legitimate",
+            model_prediction=prediction,
+        )
 
-    return render_template('result.html', data=result)
+    @app.errorhandler(413)
+    def too_large(_error):
+        return jsonify(error="Request body is too large."), 413
 
-@app.route('/insights')
-def insight():
-    return render_template('insight.html')
+    return app
 
-@app.route('/logout')
-def logout():
-    session.pop('admin_logged_in', None)
-    return redirect(url_for('login'))
-
-@app.route('/Faqs')
-def faq():
-    return render_template('Faq.html')
 
 if __name__ == "__main__":
-    app.run(debug=True)  
+    create_app().run(host="127.0.0.1", port=5000, debug=False)
