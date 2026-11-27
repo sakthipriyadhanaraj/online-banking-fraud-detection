@@ -69,10 +69,11 @@ Fraud examples are rare in the original dataset. The pipeline:
 2. Retains minority-class examples and randomly downsamples the majority class only within the training split, with a reproducible seed. Validation and test keep their original class distribution.
 3. Applies one-hot encoding to transaction type and scaling to the numeric features inside each fitted pipeline.
 4. Compares class-weighted Logistic Regression, Decision Tree and Random Forest.
-5. Selects the model using validation average precision and evaluates the selected model on the held-out test split.
-6. Reports accuracy, fraud-class precision, recall, F1, average precision (PR summary), ROC-AUC, class distributions and confusion matrix.
+5. Selects the model using validation average precision and chooses its classification cutoff by validation fraud-class F1.
+6. Evaluates the selected model using both its default and validation-selected cutoff on the same test split, without using test labels to choose the cutoff.
+7. Reports accuracy, fraud-class precision, recall, F1, average precision (PR summary), ROC-AUC, class distributions and confusion matrix.
 
-Run the Kaggle training command to generate actual metrics. Until that run succeeds, no performance figure is asserted. Synthetic test fixtures only verify that the code works together.
+The first successful run trained on 6,362,620 simulated records (8,213 labeled fraud, about 0.129%). Default-cutoff Random Forest had poor fraud precision despite high recall. The revised trainer selects the cutoff on validation data and compares it on the held-out test set. The test split is reused for that comparison, so it is not a fresh independent benchmark. Synthetic test fixtures only verify that the code works together.
 
 ## GitHub Actions
 
@@ -96,6 +97,7 @@ To open the optional notebook, install JupyterLab in the virtual environment (`.
 
 - `app.py` – Flask API and web page.
 - `train.py` – model training, selection and holdout evaluation.
+- `prediction.py` – saved decision rule.
 - `download_dataset.py` – downloads the public Kaggle dataset.
 - `Ml.ipynb` – notebook for exploring and training on PaySim.
 - `templates/index.html` and `static/css/styles.css` – browser interface.

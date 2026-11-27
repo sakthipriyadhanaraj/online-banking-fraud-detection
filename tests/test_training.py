@@ -27,6 +27,9 @@ class TrainingTests(unittest.TestCase):
             model_path = root / "pipeline.joblib"
             report = train(root / "fixture.csv", model_path)
             self.assertIn("average_precision", report["test_metrics"])
+            self.assertGreaterEqual(report["decision_threshold"], 0)
+            self.assertLessEqual(report["decision_threshold"], 1)
+            self.assertIn("default_threshold_test_metrics", report)
             self.assertEqual(sum(report["test_distribution"].values()), 36)
             self.assertTrue(model_path.with_suffix(".metrics.json").exists())
             model = joblib.load(model_path)

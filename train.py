@@ -4,12 +4,14 @@ import json
 from pathlib import Path
 
 import joblib
+import numpy as np
 import pandas as pd
+from prediction import FraudDecision
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (accuracy_score, average_precision_score,
-                             confusion_matrix, precision_recall_fscore_support,
+                             confusion_matrix, precision_recall_curve, precision_recall_fscore_support,
                              roc_auc_score)
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
@@ -48,10 +50,10 @@ def make_pipeline(estimator):
     return Pipeline([("preprocessing", preprocessing), ("classifier", estimator)])
 
 
-def evaluate(model, frame):
+def evaluate(model, frame, threshold=None):
     x, y = frame[FEATURES], frame[TARGET]
-    predicted = model.predict(x)
     scores = model.predict_proba(x)[:, list(model.classes_).index(1)]
+    predicted = model.predict(x) if threshold is None else (scores >= threshold).astype(int)
     precision, recall, f1, _ = precision_recall_fscore_support(
         y, predicted, average="binary", zero_division=0
     )
@@ -64,6 +66,15 @@ def evaluate(model, frame):
         "roc_auc": float(roc_auc_score(y, scores)),
         "confusion_matrix": confusion_matrix(y, predicted, labels=[0, 1]).tolist(),
     }
+
+
+def choose_threshold(model, frame):
+    """Choose a fraud-class F1 operating point using validation labels only."""
+    scores = model.predict_proba(frame[FEATURES])[:, list(model.classes_).index(1)]
+    precision, recall, thresholds = precision_recall_curve(frame[TARGET], scores)
+    p, r = precision[:-1], recall[:-1]
+    f1 = np.divide(2 * p * r, p + r, out=np.zeros_like(p), where=(p + r) > 0)
+    return float(thresholds[int(np.argmax(f1))])
 
 
 def class_counts(frame):
@@ -98,6 +109,8 @@ def train(dataset, output=DEFAULT_MODEL):
 
     # Select using validation data only; never select a model using test results.
     best_name = max(validation, key=lambda name: validation[name]["average_precision"])
+    selected = models[best_name]
+    threshold = choose_threshold(selected, validation_set)
     report = {
         "dataset_distribution": class_counts(data),
         "training_distribution_before_sampling": class_counts(train_set),
@@ -107,11 +120,15 @@ def train(dataset, output=DEFAULT_MODEL):
         "selection_metric": "average_precision",
         "validation_metrics": validation,
         "selected_model": best_name,
-        "test_metrics": evaluate(models[best_name], test_set),
+        "threshold_selection": "validation fraud-class F1",
+        "decision_threshold": threshold,
+        "selected_validation_metrics": evaluate(selected, validation_set, threshold),
+        "default_threshold_test_metrics": evaluate(selected, test_set),
+        "test_metrics": evaluate(selected, test_set, threshold),
     }
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(models[best_name], output)
+    joblib.dump(FraudDecision(selected, threshold), output)
     output.with_suffix(".metrics.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report
 

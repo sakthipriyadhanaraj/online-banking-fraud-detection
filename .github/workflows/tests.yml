@@ -5,6 +5,7 @@ on:
     paths:
       - 'app.py'
       - 'train.py'
+      - 'prediction.py'
       - 'download_dataset.py'
       - 'requirements.txt'
       - 'templates/**'
